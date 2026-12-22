@@ -3,8 +3,8 @@
  *
  * Every learner gets an anonymous Firebase account the first time the app
  * opens, so scans and progress can be keyed to a stable `uid` before they ever
- * see a sign-in form. Signing in with Google or email *links* that anonymous
- * account rather than replacing it, so nothing done as a guest is lost.
+ * see a sign-in form. Signing in with Google, Apple or email *links* that
+ * anonymous account rather than replacing it, so nothing done as a guest is lost.
  *
  * With no Firebase config in app.json the provider reports `unconfigured` and
  * every action is a no-op — the rest of the app never has to check.
@@ -14,6 +14,7 @@ import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   GoogleAuthProvider,
+  OAuthProvider,
   linkWithCredential,
   onAuthStateChanged,
   signInAnonymously,
@@ -32,7 +33,7 @@ export type AuthStatus =
   | 'loading'
   /** Signed in with a guest account only. */
   | 'anonymous'
-  /** Signed in with a permanent provider (Google or email). */
+  /** Signed in with a permanent provider (Google, Apple or email). */
   | 'signed-in';
 
 type AuthValue = {
@@ -40,6 +41,10 @@ type AuthValue = {
   user: User | null;
   /** Links a Google ID token (from expo-auth-session) to the current account, or signs in with it. */
   signInWithGoogleIdToken: (idToken: string) => Promise<void>;
+  /** Links an Apple identity token to the current account, or signs in with it. */
+  signInWithApple: (identityToken: string, nonce: string) => Promise<void>;
+  /** Signs in with a passkey (WebAuthn). Stub until native modules are wired. */
+  signInWithPasskey: () => Promise<void>;
   /** Upgrades the guest account to email/password, or creates a fresh one. */
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
@@ -107,6 +112,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await adopt(GoogleAuthProvider.credential(idToken));
   }, []);
 
+  const signInWithApple = useCallback(async (identityToken: string, nonce: string) => {
+    const provider = new OAuthProvider('apple.com');
+    const credential = provider.credential({ idToken: identityToken, rawNonce: nonce });
+    await adopt(credential);
+  }, []);
+
+  /**
+   * Passkey sign-in stub. Full native wiring via `react-native-passkey` will
+   * be added when the project moves to an EAS / bare-workflow build.
+   */
+  const signInWithPasskey = useCallback(async () => {
+    console.warn('[Auth] Passkey sign-in is not yet wired to a native module.');
+    throw new Error('Passkey sign-in requires a native build. Please use EAS to build the app.');
+  }, []);
+
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
     if (!auth) return;
     if (auth.currentUser?.isAnonymous) {
@@ -132,8 +152,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthValue>(
-    () => ({ status, user, signInWithGoogleIdToken, signUpWithEmail, signInWithEmail, signOut, getIdToken }),
-    [status, user, signInWithGoogleIdToken, signUpWithEmail, signInWithEmail, signOut, getIdToken],
+    () => ({
+      status,
+      user,
+      signInWithGoogleIdToken,
+      signInWithApple,
+      signInWithPasskey,
+      signUpWithEmail,
+      signInWithEmail,
+      signOut,
+      getIdToken,
+    }),
+    [status, user, signInWithGoogleIdToken, signInWithApple, signInWithPasskey, signUpWithEmail, signInWithEmail, signOut, getIdToken],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -149,22 +179,22 @@ export function useAuth() {
 export function describeAuthError(e: unknown): string {
   switch (code(e)) {
     case 'auth/invalid-email':
-      return 'That email address doesn’t look right.';
+      return 'That email address doesn\'t look right.';
     case 'auth/missing-password':
     case 'auth/weak-password':
       return 'Use a password of at least 6 characters.';
     case 'auth/email-already-in-use':
-      return 'There’s already an account with that email. Try signing in instead.';
+      return 'There\'s already an account with that email. Try signing in instead.';
     case 'auth/invalid-credential':
     case 'auth/user-not-found':
     case 'auth/wrong-password':
-      return 'Email or password didn’t match. Check them and try again.';
+      return 'Email or password didn\'t match. Check them and try again.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Wait a minute and try again.';
     case 'auth/network-request-failed':
       return 'No connection. Check your network and try again.';
     case 'auth/operation-not-allowed':
-      return 'That sign-in method isn’t enabled for this app yet.';
+      return 'That sign-in method isn\'t enabled for this app yet.';
     default:
       return 'Something went wrong signing in. Please try again.';
   }

@@ -6,6 +6,7 @@ import { ScreenView } from '../components/ScreenView';
 import { FadeInUp } from '../components/anim';
 import { PrimaryButton } from '../components/ui';
 import { useAppState } from '../state/AppState';
+import { useAuth } from '../auth/AuthContext';
 import { PLAN_ROWS } from '../data/content';
 import { C, F } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
@@ -18,11 +19,24 @@ const LINKS = ['Restore purchase', 'Terms', 'Privacy'];
 export function PaywallScreen() {
   const nav = useNavigation<Nav>();
   const { plan, setPlan } = useAppState();
+  const { status } = useAuth();
   const annual = plan === 'annual';
 
   const close = () => (nav.canGoBack() ? nav.goBack() : nav.replace('Home'));
-  // No real IAP wired up — subscribing just lands the learner in the unlimited-feeling app.
-  const subscribe = () => nav.replace('Home');
+
+  /**
+   * After subscribing (no real IAP wired yet):
+   * - If already signed in → go straight to Home.
+   * - If anonymous → push to Login so they create an account,
+   *   then Login will redirect to Home when auth completes.
+   */
+  const subscribe = () => {
+    if (status === 'signed-in') {
+      nav.replace('Home');
+    } else {
+      nav.navigate('Login', { returnTo: 'Home' });
+    }
+  };
 
   return (
     <ScreenView contentStyle={styles.content}>
