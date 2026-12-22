@@ -198,21 +198,25 @@ export function LoginScreen() {
   };
 
   // ── Apple ──────────────────────────────────────────────────────────────────
+  // Apple's native request takes the SHA-256 *hash* of the nonce (it embeds
+  // that hash, unmodified, in the identity token's `nonce` claim). Firebase's
+  // OAuthProvider.credential() takes the *raw*, pre-hash nonce as `rawNonce`
+  // and hashes it again itself to compare against that claim — so the two
+  // calls below must each get a different one of the pair, never the same
+  // value twice, or every sign-in fails Firebase's nonce check.
   const handleApple = () =>
     wrap('apple', async () => {
-      const nonce = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        Math.random().toString(36),
-      );
+      const rawNonce = Crypto.randomUUID();
+      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
       const credential = await AppleAuthentication.signInAsync({
         requestedScopes: [
           AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
           AppleAuthentication.AppleAuthenticationScope.EMAIL,
         ],
-        nonce,
+        nonce: hashedNonce,
       });
       if (!credential.identityToken) throw new Error('No identity token from Apple.');
-      await signInWithApple(credential.identityToken, nonce);
+      await signInWithApple(credential.identityToken, rawNonce);
     });
 
   // ── Passkey ────────────────────────────────────────────────────────────────
