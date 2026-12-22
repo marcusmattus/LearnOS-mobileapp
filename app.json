@@ -52,7 +52,8 @@
           "photosPermission": "LearnOS needs access to your photos so you can import pages and build a learning path from them."
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-apple-authentication"
     ],
     "extra": {
       "eas": {

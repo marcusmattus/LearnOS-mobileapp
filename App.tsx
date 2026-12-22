@@ -21,6 +21,7 @@ import type { RootStackParamList } from './src/navigation/types';
 
 import { SplashScreen } from './src/screens/SplashScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
 import { PaywallScreen } from './src/screens/PaywallScreen';
 import { LimitScreen } from './src/screens/LimitScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -94,6 +95,11 @@ export default function App() {
           >
             <Stack.Screen name="Splash" component={SplashScreen} options={{ animation: 'fade' }} />
             <Stack.Screen name="Welcome" component={WelcomeScreen} />
+            <Stack.Screen
+              name="Login"
+              component={LoginScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
             <Stack.Screen name="Paywall" component={PaywallScreen} />
             <Stack.Screen
               name="Limit"

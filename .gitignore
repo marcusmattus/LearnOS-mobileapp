@@ -40,3 +40,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# LearnOS web prototype
+web/node_modules
+web/dist
+web/.env
+web/data/*.json

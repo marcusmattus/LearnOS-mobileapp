@@ -2,6 +2,7 @@
 export type RootStackParamList = {
   Splash: undefined;
   Welcome: undefined;
+  Login: { returnTo?: keyof RootStackParamList } | undefined;
   Paywall: undefined;
   Limit: undefined;
   Home: undefined;

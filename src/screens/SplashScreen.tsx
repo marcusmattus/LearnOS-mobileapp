@@ -1,26 +1,79 @@
-import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+/**
+ * SplashScreen — opening animation then auth-aware routing.
+ *
+ * After the 2.2 s animation:
+ *   signed-in   → Home (restore session)
+ *   anonymous   → Login (first run / guest)
+ *   unconfigured → Login (no Firebase — still show login UI gracefully)
+ *   loading     → stay on Splash until auth resolves
+ *
+ * A tap always skips the wait and navigates immediately.
+ */
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { FadeInUp, Float, Pulse } from '../components/anim';
-import { Bar } from '../components/ui';
+import { Float, Pulse } from '../components/anim';
 import { LogoMark } from '../components/Logo';
 import { C, F } from '../theme';
+import { useAuth } from '../auth/AuthContext';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-/** The opening beat: pulsing rings around the mark, then straight to Welcome. */
+/** The opening beat: pulsing rings around the mark, then routes based on auth state. */
 export function SplashScreen() {
   const nav = useNavigation<Nav>();
+  const { status } = useAuth();
+
+  // Animated progress bar (0 → 1)
+  const progress = useRef(new Animated.Value(0)).current;
+
+  // Drive the bar to 70 % immediately, then to 100 % when auth resolves
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: 0.7,
+      duration: 1600,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: false,
+    }).start();
+  }, [progress]);
+
+  // Navigate when auth state is known (or after 2.4 s timeout)
+  const navigate = useRef(() => {});
+  navigate.current = () => {
+    if (status === 'signed-in') {
+      nav.replace('Home');
+    } else {
+      nav.replace('Login');
+    }
+  };
 
   useEffect(() => {
-    const id = setTimeout(() => nav.replace('Welcome'), 2200);
+    if (status === 'loading') return; // wait
+    // Quickly finish the bar then navigate
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 300,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: false,
+    }).start(() => navigate.current());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  // Hard timeout — if auth never resolves in 4 s, just go to Login
+  useEffect(() => {
+    const id = setTimeout(() => navigate.current(), 4000);
     return () => clearTimeout(id);
-  }, [nav]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const skip = () => navigate.current();
+
+  const barWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
 
   return (
-    <Pressable style={styles.root} onPress={() => nav.replace('Welcome')}>
+    <Pressable style={styles.root} onPress={skip}>
       <View pointerEvents="none" style={styles.center}>
         <Pulse duration={2600} style={styles.ringPos}>
           <View style={[styles.ring, styles.ringOuter]} />
@@ -35,14 +88,24 @@ export function SplashScreen() {
         </Float>
       </View>
 
-      <FadeInUp duration={600} style={styles.wordmarkWrap}>
+      <View style={styles.wordmarkWrap}>
         <Text style={styles.wordmark}>LearnOS</Text>
         <Text style={styles.tagline}>ADAPT · UNDERSTAND · GROW</Text>
-      </FadeInUp>
+      </View>
 
       <View style={styles.progressWrap}>
-        <Bar progress={0.62} height={3} colors={[C.purple, C.teal]} style={styles.progressBar} />
-        <Text style={styles.progressLabel}>Preparing your learning field…</Text>
+        {/* Custom gradient bar using Animated width */}
+        <View style={styles.progressTrack}>
+          <Animated.View
+            style={[
+              styles.progressFill,
+              { width: barWidth },
+            ]}
+          />
+        </View>
+        <Text style={styles.progressLabel}>
+          {status === 'signed-in' ? 'Restoring your session…' : 'Preparing your learning field…'}
+        </Text>
       </View>
     </Pressable>
   );
@@ -98,6 +161,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
-  progressBar: { width: 132 },
+  progressTrack: {
+    width: 132,
+    height: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: C.purple,
+  },
   progressLabel: { fontFamily: F.regular, fontSize: 11.5, color: C.dim },
 });
